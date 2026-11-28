@@ -184,8 +184,8 @@ async function main() {
   const io = new NodeIO();
 
   const sources = [
-    { id: 'chao_q', file: path.join(ROOT, 'chao-q.glb') },
-    { id: 'jing_real', file: path.join(ROOT, 'jing-real.glb') },
+    { id: 'chao_q', file: path.join(ROOT, 'assets', 'source-models', 'chao-q.glb') },
+    { id: 'jing_real', file: path.join(ROOT, 'assets', 'source-models', 'jing-real.glb') },
   ];
 
   const sourceRest = {};

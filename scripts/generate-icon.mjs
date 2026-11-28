@@ -5,7 +5,7 @@ import sharp from 'sharp';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const INPUT_PNG = path.join(ROOT, 'jingjing-chaochao-multiview-v2', 'jingjing-front.png');
+const INPUT_PNG = path.join(ROOT, 'assets', 'source-models', 'jingjing-chaochao-multiview-v2', 'jingjing-front.png');
 const OUTPUT_ICO = path.join(ROOT, 'host', 'assets', 'jingjing.ico');
 
 function packIco(images) {

@@ -8,7 +8,7 @@ import sharp from 'sharp';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const INPUT_GLB = path.join(ROOT, '20261127224916_22c24036.glb');
+const INPUT_GLB = path.join(ROOT, 'assets', 'source-models', '20261127224916_22c24036.glb');
 const OUTPUT_CLEAN_GLB = path.join(ROOT, 'assets', 'jingjing_clean_tpose.glb');
 const OUTPUT_RIGGED_GLB = path.join(ROOT, 'web', 'public', 'models', 'jingjing.glb');
 

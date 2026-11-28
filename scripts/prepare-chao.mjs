@@ -7,7 +7,7 @@ import sharp from 'sharp';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const INPUT_GLB = path.join(ROOT, 'chao-q.glb');
+const INPUT_GLB = path.join(ROOT, 'assets', 'source-models', 'chao-q.glb');
 const OUTPUT_CLEAN_GLB = path.join(ROOT, 'assets', 'chao_clean_apose.glb');
 
 function getTriangleCount(prim) {

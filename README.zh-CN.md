@@ -29,11 +29,11 @@
 | `host/deps/` | WebView2 DLL（由 `host/fetch-webview2.ps1` 还原） | 否 |
 | `web/src/`、`web/public/` | Three.js 前端、正式模型 / 动画 / 贴图 | 是 |
 | `scripts/` | 资产管线（Node + Blender 5.x） | 是 |
+| `assets/source-models/` | 只读原始源模型与构建输入（`*.glb`、多视图压缩包 / 目录，约 240 MB） | 否（仅本地保留） |
 | `assets/` | 管线中间产物与预览图 | 否（可重新生成） |
 | `.agents/skills/`、`AGENTS.md` | Agent 技能与工作区规则 | 是 |
 | `.github/workflows/` | CI / 发布自动化 | 是 |
 | `dist/`、`web/dist/`、`node_modules/` | 构建产物 / 依赖 | 否 |
-| 根目录 `*.glb`、`*.zip`、`jingjing-chaochao-multiview-v2/` | 只读原始源模型（约 200 MB） | 否（仅本地保留） |
 
 ## 从源码构建
 
@@ -42,7 +42,7 @@ pnpm install
 pnpm run test; if ($LASTEXITCODE -eq 0) { pnpm run build:web }; if ($LASTEXITCODE -eq 0) { pnpm run build:host }
 ```
 
-产物在 `dist\`（`JingjingPet.exe` + `web\` + WebView2 DLL + 图标），分发时需整个文件夹一起给出。重新生成模型（`pnpm run build:tripo` 等）还需要原始 `.glb` 源文件和 `D:\Blender\blender.exe`。
+产物在 `dist\`（`JingjingPet.exe` + `web\` + WebView2 DLL + 图标），分发时需整个文件夹一起给出。重新生成模型（`pnpm run build:tripo` 等）还需要 `assets/source-models/` 下的原始源文件和 `D:\Blender\blender.exe`。
 
 ## 发布
 

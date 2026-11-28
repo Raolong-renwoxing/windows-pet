@@ -29,11 +29,11 @@ Requirements: Windows 10/11 x64 with the **Microsoft Edge WebView2 Runtime** (pr
 | `host/deps/` | WebView2 DLLs (restored by `host/fetch-webview2.ps1`) | no |
 | `web/src/`, `web/public/` | Three.js frontend, production models/animations/textures | yes |
 | `scripts/` | Asset pipeline (Node + Blender 5.x) | yes |
+| `assets/source-models/` | Raw read-only source models & build inputs (`*.glb`, multiview zip/dir; ~240 MB) | no (local only) |
 | `assets/` | Pipeline intermediates & previews | no (regenerated) |
 | `.agents/skills/`, `AGENTS.md` | Agent skills & workspace rules | yes |
 | `.github/workflows/` | CI / release automation | yes |
 | `dist/`, `web/dist/`, `node_modules/` | Build outputs / deps | no |
-| root `*.glb`, `*.zip`, `jingjing-chaochao-multiview-v2/` | Raw read-only source models (~200 MB) | no (local only) |
 
 ## Build from source
 
@@ -42,7 +42,7 @@ pnpm install
 pnpm run test; if ($LASTEXITCODE -eq 0) { pnpm run build:web }; if ($LASTEXITCODE -eq 0) { pnpm run build:host }
 ```
 
-Output goes to `dist\` (`JingjingPet.exe` + `web\` + WebView2 DLLs + icon); distribute that whole folder. Rebuilding the models (`pnpm run build:tripo`, etc.) additionally needs the raw `.glb` sources and `D:\Blender\blender.exe`.
+Output goes to `dist\` (`JingjingPet.exe` + `web\` + WebView2 DLLs + icon); distribute that whole folder. Rebuilding the models (`pnpm run build:tripo`, etc.) additionally needs the raw sources in `assets/source-models/` and `D:\Blender\blender.exe`.
 
 ## Releasing
 
