@@ -1,0 +1,58 @@
+name: Release
+
+# Push a tag like `v1.0.0` to build and publish a GitHub Release automatically.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test & verify assets
+        run: pnpm run test
+
+      - name: Build web
+        run: pnpm run build:web
+
+      - name: Build host (csc.exe + WebView2 SDK download)
+        run: pnpm run build:host
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "JingjingPet-${{ github.ref_name }}-win-x64"
+          if ($env:GITHUB_REF_TYPE -ne 'tag') { $name = "JingjingPet-dev-win-x64" }
+          Copy-Item README.md, README.zh-CN.md dist\ -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist\* -DestinationPath "$name.zip"
+          "ASSET=$name.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ASSET }}
+          path: ${{ env.ASSET }}
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ASSET }}
+          generate_release_notes: true
