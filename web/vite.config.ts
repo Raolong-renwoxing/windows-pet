@@ -1,0 +1,21 @@
+import { defineConfig } from 'vite';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig({
+  root: __dirname,
+  base: './',
+  publicDir: path.resolve(__dirname, 'public'),
+  server: {
+    port: 5173,
+    strictPort: true,
+  },
+  build: {
+    outDir: path.resolve(__dirname, 'dist'),
+    emptyOutDir: true,
+    target: 'es2022',
+    minify: 'esbuild',
+  },
+});

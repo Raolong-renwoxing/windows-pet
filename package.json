@@ -1,0 +1,32 @@
+{
+  "name": "jingjing-pet",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:asset": "node scripts/prepare-asset.mjs && \"D:\\Blender\\blender.exe\" --background --python scripts/blender_refine.py && node scripts/generate-expressions.mjs && node scripts/generate-icon.mjs && node scripts/verify-asset.mjs",
+    "build:chao": "node scripts/prepare-chao.mjs && \"D:\\Blender\\blender.exe\" --background --python scripts/blender_refine_chao.py && node scripts/generate-chao-expressions.mjs && node scripts/verify-asset.mjs",
+    "build:chao-real": "node scripts/prepare-chao-real.mjs && \"D:\\Blender\\blender.exe\" --background --python scripts/blender_refine_chao_real.py && node scripts/verify-asset.mjs",
+    "build:tripo": "node scripts/prepare-tripo.mjs && \"D:\\Blender\\blender.exe\" --background --python scripts/blender_refine_tripo.py && node scripts/verify-asset.mjs",
+    "build:anims": "node scripts/extract-animations.mjs",
+    "dev": "vite --config web/vite.config.ts",
+    "typecheck": "tsc -p web/tsconfig.json --noEmit",
+    "test": "node --import tsx --test web/src/core/petPhysics.test.ts web/src/story/storyEngine.test.ts && node scripts/verify-asset.mjs",
+    "build:web": "pnpm run typecheck && vite build --config web/vite.config.ts",
+    "build:host": "powershell -NoProfile -ExecutionPolicy Bypass -File host/build.ps1",
+    "build": "pnpm run build:asset && pnpm run build:web && pnpm run build:host"
+  },
+  "dependencies": {
+    "three": "^0.176.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@types/three": "^0.176.0",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.5",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}
