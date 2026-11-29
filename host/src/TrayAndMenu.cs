@@ -38,7 +38,7 @@ namespace JingjingPet
 
         public void ShowAtCursor()
         {
-            RebuildMenu();
+            // RebuildMenu() runs in the Opening handler — no need to build twice
             _menu.Show(Cursor.Position);
         }
 
@@ -151,6 +151,27 @@ namespace JingjingPet
                 scaleMenu.DropDownItems.Add(si);
             }
             _menu.Items.Add(scaleMenu);
+
+            // Performance (Quality)
+            ToolStripMenuItem qualMenu = new ToolStripMenuItem(en ? "Performance (Quality)" : "性能画质");
+            string[,] qualDefs = new string[,]
+            {
+                { "auto", "自动（按 GPU 选择）", "Auto (GPU detect)" },
+                { "high", "高画质", "High" },
+                { "medium", "中画质", "Medium" },
+                { "low", "低画质（低配机）", "Low (weak GPU)" }
+            };
+            for (int qi = 0; qi < qualDefs.GetLength(0); qi++)
+            {
+                string qId = qualDefs[qi, 0];
+                string qLbl = en ? qualDefs[qi, 2] : qualDefs[qi, 1];
+                AddSubCheck(qualMenu, qLbl, _settings.QualityMode == qId, delegate
+                {
+                    _settings.QualityMode = qId;
+                    _owner.SaveAndSync();
+                });
+            }
+            _menu.Items.Add(qualMenu);
 
             AddCheckItem(
                 en ? "Flip Horizontal" : "水平镜像翻转",

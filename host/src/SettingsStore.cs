@@ -25,6 +25,7 @@ namespace JingjingPet
         public bool EnableStories = true;
         public string StoryFrequency = "normal";
         public bool IsEnglish = false;
+        public string QualityMode = "auto";
 
         public string StatsDay = DateTime.Now.ToString("yyyy-MM-dd");
         public int TodayKeys = 0;
@@ -73,6 +74,9 @@ namespace JingjingPet
                 string freqStr = freqObj != null ? freqObj.ToString() : "normal";
                 StoryFrequency = (freqStr == "lively" || freqStr == "normal" || freqStr == "quiet") ? freqStr : "normal";
                 IsEnglish = ReadInt(key, "IsEnglish", 0) != 0;
+                object qObj = key.GetValue("QualityMode", "auto");
+                string qStr = qObj != null ? qObj.ToString() : "auto";
+                QualityMode = (qStr == "auto" || qStr == "high" || qStr == "medium" || qStr == "low") ? qStr : "auto";
 
                 object storyObj = key.GetValue("StoryStateJson", "");
                 StoryStateJson = storyObj != null ? storyObj.ToString() : "";
@@ -126,6 +130,7 @@ namespace JingjingPet
                 key.SetValue("EnableStories", EnableStories ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("StoryFrequency", StoryFrequency != null ? StoryFrequency : "normal", RegistryValueKind.String);
                 key.SetValue("IsEnglish", IsEnglish ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("QualityMode", QualityMode != null ? QualityMode : "auto", RegistryValueKind.String);
                 key.SetValue("StoryStateJson", StoryStateJson != null ? StoryStateJson : "", RegistryValueKind.String);
                 SaveStatsOnly(key);
             }

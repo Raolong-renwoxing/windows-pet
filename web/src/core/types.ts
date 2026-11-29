@@ -38,8 +38,11 @@ export type StoryClipId =
 
 export type StoryEmoteId = 'nod' | 'shake' | 'jump' | 'cheer' | 'shy' | 'leanIn';
 
+export type QualityMode = 'auto' | 'high' | 'medium' | 'low';
+
 export interface PetSettings {
   activeModel: CharacterModelId;
+  quality: QualityMode;
   scale: number;
   flipHorizontal: boolean;
   alwaysOnTop: boolean;
@@ -60,6 +63,7 @@ export interface PetSettings {
 
 export const DEFAULT_SETTINGS: PetSettings = {
   activeModel: 'chao_real',
+  quality: 'auto',
   scale: 1.0,
   flipHorizontal: false,
   alwaysOnTop: true,
@@ -100,21 +104,27 @@ export interface HitMask {
 
 export type HandZone = 'left' | 'right' | 'center';
 
+export type InputKeyMessage = {
+  type: 'input:key';
+  code: string;
+  label: string;
+  down: boolean;
+  hand: HandZone;
+  activeCount: number;
+  todayKeys: number;
+};
+
+export type InputMouseMessage = {
+  type: 'input:mouse';
+  button: 'left' | 'right' | 'middle';
+  down: boolean;
+};
+
 export type HostToWebMessage =
-  | {
-      type: 'input:key';
-      code: string;
-      label: string;
-      down: boolean;
-      hand: HandZone;
-      activeCount: number;
-      todayKeys: number;
-    }
-  | {
-      type: 'input:mouse';
-      button: 'left' | 'right' | 'middle';
-      down: boolean;
-    }
+  | InputKeyMessage
+  | InputMouseMessage
+  | { type: 'input:batch'; events: Array<InputKeyMessage | InputMouseMessage> }
+  | { type: 'host:visibility'; visible: boolean }
   | {
       type: 'input:cursor';
       screenX: number;

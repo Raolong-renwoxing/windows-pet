@@ -25,6 +25,8 @@ export class KeyboardHud {
 
   private badges: FloatingBadge[] = [];
   private laneCycle = 0;
+  private lastStatsHtml = '';
+  private marqueeStyleAccum = 0;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -88,8 +90,10 @@ export class KeyboardHud {
     }
 
     const baseY = h * 0.54 + (Math.random() - 0.5) * 16;
-    el.style.left = `${baseX}px`;
-    el.style.top = `${baseY}px`;
+    // Position via transform only (left/top stay fixed → compositor-friendly)
+    el.style.left = '0';
+    el.style.top = '0';
+    el.style.transform = `translate3d(${baseX.toFixed(1)}px, ${baseY.toFixed(1)}px, 0) translate(-50%, -50%)`;
     this.root.append(el);
 
     this.badges.push({
@@ -130,10 +134,8 @@ export class KeyboardHud {
       const t = b.age / b.lifetime;
       const alpha = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
       const scale = t < 0.12 ? 0.8 + (t / 0.12) * 0.28 : 1.08 - t * 0.12;
-      b.el.style.left = `${b.x.toFixed(1)}px`;
-      b.el.style.top = `${b.y.toFixed(1)}px`;
+      b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
       b.el.style.opacity = `${Math.max(0, alpha).toFixed(3)}`;
-      b.el.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     }
 
     // Dock visibility
@@ -159,18 +161,30 @@ export class KeyboardHud {
       const en = physics.settings.isEnglish;
       const kpm = physics.kpm;
       const keysLabel = en ? `${physics.todayKeys.toLocaleString()} keys` : `今日 ${physics.todayKeys.toLocaleString()}`;
-      this.statsEl.innerHTML =
+      const html =
         `<span>${keysLabel}</span>` +
         (kpm > 0 ? `<span class="stats-sep">·</span><span class="stats-kpm">${kpm} KPM</span>` : '');
+      // Only touch the DOM when the content actually changed
+      if (html !== this.lastStatsHtml) {
+        this.lastStatsHtml = html;
+        this.statsEl.innerHTML = html;
+      }
     }
 
     if (physics.settings.showMarquee && showAnyDock) {
-      const widthPct = 22 + Math.min(34, physics.marqueeBoost.value * 24);
-      const leftPct = physics.marqueePhase * (100 + widthPct) - widthPct;
-      const hue = Math.round((physics.time * 95 + physics.marqueePhase * 220) % 360);
-      this.marqueeComet.style.left = `${leftPct.toFixed(1)}%`;
-      this.marqueeComet.style.width = `${widthPct.toFixed(1)}%`;
-      this.marqueeComet.style.background = `linear-gradient(90deg, hsla(${hue}, 95%, 65%, 0), hsla(${hue}, 95%, 68%, 0.95), hsla(${(hue + 55) % 360}, 95%, 72%, 1))`;
+      // Style writes throttled to ~20Hz (the gradient string + paint are the expensive part)
+      this.marqueeStyleAccum += dt;
+      if (this.marqueeStyleAccum >= 0.05) {
+        this.marqueeStyleAccum = 0;
+        const widthPct = 22 + Math.min(34, physics.marqueeBoost.value * 24);
+        const leftPct = physics.marqueePhase * (100 + widthPct) - widthPct;
+        const hue = Math.round((physics.time * 95 + physics.marqueePhase * 220) % 360);
+        this.marqueeComet.style.left = `${leftPct.toFixed(1)}%`;
+        this.marqueeComet.style.width = `${widthPct.toFixed(1)}%`;
+        this.marqueeComet.style.background = `linear-gradient(90deg, hsla(${hue}, 95%, 65%, 0), hsla(${hue}, 95%, 68%, 0.95), hsla(${(hue + 55) % 360}, 95%, 72%, 1))`;
+      }
+    } else {
+      this.marqueeStyleAccum = 0;
     }
   }
 

@@ -84,6 +84,11 @@ namespace JingjingPet
             _hookThreadId = NativeMethods.GetCurrentThreadId();
             IntPtr hMod = NativeMethods.GetModuleHandleW(null);
             _hookHandle = NativeMethods.SetWindowsHookExW(NativeMethods.WH_KEYBOARD_LL, _hookDelegate, hMod, 0);
+            if (_hookHandle == IntPtr.Zero)
+            {
+                // Hook unavailable — RawInput still works, so just skip the message loop
+                return;
+            }
 
             while (!_disposed && NativeMethods.GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0)
             {

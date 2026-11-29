@@ -18,6 +18,8 @@ export class PetEffects {
   private fxCanvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
+  private spriteCache = new Map<string, HTMLCanvasElement>();
+  private needsClear = false;
 
   constructor(fxCanvas: HTMLCanvasElement) {
     this.fxCanvas = fxCanvas;
@@ -52,6 +54,35 @@ export class PetEffects {
     g.fill();
   }
 
+  /**
+   * Pre-rendered glow sprites (heart/star/spark) — replaces per-frame shadowBlur,
+   * which is expensive on weak GPUs.
+   */
+  private getSprite(kind: 'heart' | 'star' | 'spark'): HTMLCanvasElement {
+    let spr = this.spriteCache.get(kind);
+    if (spr) return spr;
+    const size = 64;
+    const radius = 16;
+    spr = document.createElement('canvas');
+    spr.width = size;
+    spr.height = size;
+    const g = spr.getContext('2d')!;
+    g.translate(size / 2, size / 2);
+    if (kind === 'heart') {
+      g.fillStyle = '#ff6b9d';
+      g.shadowColor = 'rgba(255, 107, 157, 0.55)';
+      g.shadowBlur = 8;
+      this.drawHeart(g, radius);
+    } else {
+      g.fillStyle = kind === 'star' ? '#ffd166' : '#fff3b0';
+      g.shadowColor = 'rgba(255, 209, 102, 0.7)';
+      g.shadowBlur = 10;
+      this.drawFourPointStar(g, 0, 0, radius);
+    }
+    this.spriteCache.set(kind, spr);
+    return spr;
+  }
+
   resize(width: number, height: number, dpr: number): void {
     this.fxCanvas.width = Math.max(1, Math.round(width * dpr));
     this.fxCanvas.height = Math.max(1, Math.round(height * dpr));
@@ -83,6 +114,15 @@ export class PetEffects {
     }
 
     const g = this.ctx;
+    // Skip clearing when nothing was drawn last frame (idle windows are common)
+    if (this.particles.length === 0) {
+      if (this.needsClear) {
+        g.clearRect(0, 0, width, height);
+        this.needsClear = false;
+      }
+      return;
+    }
+    this.needsClear = true;
     g.clearRect(0, 0, width, height);
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -107,16 +147,11 @@ export class PetEffects {
       g.scale(scale, scale);
       g.globalAlpha = Math.max(0, alpha);
 
-      if (p.kind === 'heart') {
-        g.fillStyle = '#ff6b9d';
-        g.shadowColor = 'rgba(255, 107, 157, 0.55)';
-        g.shadowBlur = 8;
-        this.drawHeart(g, p.size);
-      } else if (p.kind === 'star' || p.kind === 'spark') {
-        g.fillStyle = p.kind === 'star' ? '#ffd166' : '#fff3b0';
-        g.shadowColor = 'rgba(255, 209, 102, 0.7)';
-        g.shadowBlur = 10;
-        this.drawFourPointStar(g, 0, 0, p.size);
+      if (p.kind === 'heart' || p.kind === 'star' || p.kind === 'spark') {
+        // Pre-rendered sprite with glow baked in — no per-frame shadowBlur
+        const spr = this.getSprite(p.kind);
+        const dest = (64 * p.size) / 16;
+        g.drawImage(spr, -dest / 2, -dest / 2, dest, dest);
       } else if (p.kind === 'sleepZ') {
         g.font = `800 ${p.size}px "Segoe UI", sans-serif`;
         g.fillStyle = '#e0ecff';

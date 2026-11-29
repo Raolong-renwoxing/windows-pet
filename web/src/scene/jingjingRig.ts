@@ -139,6 +139,16 @@ export class JingjingRig {
           std.map?.dispose();
           std.normalMap?.dispose();
           std.roughnessMap?.dispose();
+          // Anime style uses ShaderMaterial — textures live in uniforms (e.g. uMap)
+          const sh = m as THREE.ShaderMaterial;
+          if (sh.uniforms) {
+            for (const u of Object.values(sh.uniforms)) {
+              const v = (u as { value?: unknown }).value;
+              if (v && typeof v === 'object' && (v as THREE.Texture).isTexture) {
+                (v as THREE.Texture).dispose();
+              }
+            }
+          }
           m.dispose();
         }
       });
@@ -157,6 +167,11 @@ export class JingjingRig {
     this.faceMat = null;
     this.faceTextures.clear();
     this.currentFaceExpr = 'normal';
+  }
+
+  /** Release all GPU resources (geometry, materials, textures) and reset rig state. */
+  dispose(): void {
+    this.clearCurrentModel();
   }
 
   async load(profile: ModelProfile): Promise<void> {
