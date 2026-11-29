@@ -71,6 +71,11 @@ namespace JingjingPet
         private DateTime _lastTickUtc = DateTime.UtcNow;
         private DateTime _lastCursorSendUtc = DateTime.MinValue;
         private bool _wasHeadHover = false;
+        private DateTime _lastDayCheck = DateTime.MinValue;
+        private bool _statsDirty = false;
+        private DateTime _lastStatsFlushUtc = DateTime.UtcNow;
+        private bool _storyDirty = false;
+        private DateTime _lastStoryFlushUtc = DateTime.UtcNow;
 
         // Pre-allocated input drain lists
         private readonly List<InputEngine.QueuedKeyEvent> _drainKeys = new List<InputEngine.QueuedKeyEvent>();
@@ -180,6 +185,9 @@ namespace JingjingPet
                 _webView.Settings.IsZoomControlEnabled = false;
                 _webView.Settings.IsStatusBarEnabled = false;
                 _webView.Settings.AreDevToolsEnabled = _debugMode;
+                _webView.Settings.IsSwipeNavigationEnabled = false;
+                _webView.Settings.IsBounceNavigationEnabled = false;
+                if (!_debugMode) _webView.Settings.AreBrowserAcceleratorKeysEnabled = false;
 
                 _webView.WebMessageReceived += OnWebMessageReceived;
 
@@ -188,7 +196,9 @@ namespace JingjingPet
                     "pet.local",
                     webDir,
                     CoreWebView2HostResourceAccessKind.Allow);
-                _webView.Navigate("https://pet.local/index.html");
+                string quality = _settings.QualityMode;
+                if (quality != "high" && quality != "medium" && quality != "low") quality = "auto";
+                _webView.Navigate("https://pet.local/index.html?quality=" + Uri.EscapeDataString(quality));
             }
             catch (Exception ex)
             {
@@ -232,6 +242,7 @@ namespace JingjingPet
                 {
                     _webReady = true;
                     PushSettingsToWeb();
+                    PostJson(new { type = "host:visibility", visible = Visible });
                 }
                 else if (type == "pet:hitMask" && msg.ContainsKey("mask"))
                 {
@@ -247,14 +258,14 @@ namespace JingjingPet
                     {
                         _settings.PetCount = Math.Max(_settings.PetCount, Convert.ToInt32(msg["petCount"]));
                     }
-                    _settings.SaveStats();
+                    _statsDirty = true;
                 }
                 else if (type == "pet:storySave")
                 {
                     if (msg.ContainsKey("stateJson"))
                     {
                         _settings.StoryStateJson = Convert.ToString(msg["stateJson"]);
-                        _settings.SaveStoryState();
+                        _storyDirty = true;
                     }
                 }
                 else if (type == "pet:setFrequency" && msg.ContainsKey("frequency"))
@@ -277,8 +288,9 @@ namespace JingjingPet
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Program.LogDebug("OnWebMessageReceived", ex);
             }
         }
 
@@ -338,20 +350,46 @@ namespace JingjingPet
             int rawDx, rawDy;
             _input.Drain(_drainKeys, _drainMouse, out rawDx, out rawDy);
 
-            string today = DateTime.Now.ToString("yyyy-MM-dd");
-            if (_settings.StatsDay != today)
+            // Day rollover (format the date string only when the date changes)
+            if (DateTime.Now.Date != _lastDayCheck)
             {
-                _settings.StatsDay = today;
-                _settings.TodayKeys = 0;
+                _lastDayCheck = DateTime.Now.Date;
+                string today = _lastDayCheck.ToString("yyyy-MM-dd");
+                if (_settings.StatsDay != today)
+                {
+                    _settings.StatsDay = today;
+                    _settings.TodayKeys = 0;
+                }
+            }
+
+            // Debounced registry flushes (Save() on exit still covers everything)
+            if (_statsDirty && (now - _lastStatsFlushUtc).TotalSeconds > 30)
+            {
+                _settings.SaveStats();
+                _statsDirty = false;
+                _lastStatsFlushUtc = now;
+            }
+            if (_storyDirty && (now - _lastStoryFlushUtc).TotalSeconds > 2)
+            {
+                _settings.SaveStoryState();
+                _storyDirty = false;
+                _lastStoryFlushUtc = now;
+            }
+
+            // Batch key/mouse events into a single web message per tick
+            List<object> batch = null;
+            if (_webReady && (_drainKeys.Count > 0 || _drainMouse.Count > 0))
+            {
+                batch = new List<object>();
             }
 
             for (int i = 0; i < _drainKeys.Count; i++)
             {
                 InputEngine.QueuedKeyEvent kev = _drainKeys[i];
                 if (kev.IsDown) _settings.TodayKeys += 1;
-                if (_webReady)
+                if (batch != null)
                 {
-                    PostJson(new
+                    batch.Add(new
                     {
                         type = "input:key",
                         code = kev.Key.Code,
@@ -367,9 +405,9 @@ namespace JingjingPet
             for (int i = 0; i < _drainMouse.Count; i++)
             {
                 InputEngine.QueuedMouseEvent mev = _drainMouse[i];
-                if (_webReady)
+                if (batch != null)
                 {
-                    PostJson(new
+                    batch.Add(new
                     {
                         type = "input:mouse",
                         button = mev.Button,
@@ -378,9 +416,14 @@ namespace JingjingPet
                 }
             }
 
+            if (batch != null)
+            {
+                PostJson(new { type = "input:batch", events = batch });
+            }
+
             // 2. Cursor velocity, head hover petting, and pixel-level click-through
             NativeMethods.POINT cur;
-            if (NativeMethods.GetCursorPos(out cur))
+            if (Visible && NativeMethods.GetCursorPos(out cur))
             {
                 int dx = cur.X - _lastCursorPos.X;
                 int dy = cur.Y - _lastCursorPos.Y;
@@ -493,8 +536,9 @@ namespace JingjingPet
             {
                 _compositionController.SendMouseInput(kind, vkeys, mouseData, clientPt);
             }
-            catch
+            catch (Exception ex)
             {
+                Program.LogDebug("ForwardMouseToWeb", ex);
             }
         }
 
@@ -654,6 +698,19 @@ namespace JingjingPet
             if (_compositionController != null)
             {
                 _compositionController.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+            }
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (_compositionController != null)
+            {
+                _compositionController.IsVisible = Visible;
+            }
+            if (_webReady)
+            {
+                PostJson(new { type = "host:visibility", visible = Visible });
             }
         }
 
@@ -829,7 +886,8 @@ namespace JingjingPet
                     enableDragPhysics = _settings.EnableDragPhysics,
                     enableStories = _settings.EnableStories,
                     storyFrequency = _settings.StoryFrequency,
-                    isEnglish = _settings.IsEnglish
+                    isEnglish = _settings.IsEnglish,
+                    quality = _settings.QualityMode
                 }
             });
         }

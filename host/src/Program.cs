@@ -40,6 +40,8 @@ namespace JingjingPet
                     }
                 }
 
+                DebugMode = debugMode;
+
                 try
                 {
                     using (OverlayWindow win = new OverlayWindow(debugMode))
@@ -71,6 +73,27 @@ namespace JingjingPet
                 File.AppendAllText(
                     logPath,
                     string.Format("[{0:yyyy-MM-dd HH:mm:ss}] {1}{2}", DateTime.Now, ex, Environment.NewLine));
+            }
+            catch
+            {
+            }
+        }
+
+        public static bool DebugMode;
+
+        public static void LogDebug(string context, Exception ex)
+        {
+            if (!DebugMode) return;
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "JingjingPet");
+                Directory.CreateDirectory(dir);
+                string logPath = Path.Combine(dir, "startup.log");
+                File.AppendAllText(
+                    logPath,
+                    string.Format("[{0:yyyy-MM-dd HH:mm:ss}] [{1}] {2}{3}", DateTime.Now, context, ex, Environment.NewLine));
             }
             catch
             {

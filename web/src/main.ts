@@ -42,7 +42,12 @@ declare global {
   }
 }
 
-const physics = new PetPhysics();
+// Quality comes from the registry via URL query (renderer AA is fixed at context creation).
+const qualityParam = new URLSearchParams(window.location.search).get('quality');
+const physics = new PetPhysics({
+  quality:
+    qualityParam === 'high' || qualityParam === 'medium' || qualityParam === 'low' ? qualityParam : 'auto',
+});
 const hudRoot = document.getElementById('hud-root')!;
 const petCanvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 const fxCanvas = document.getElementById('fx-canvas') as HTMLCanvasElement;
@@ -144,11 +149,13 @@ const storyHud = new StoryHud(hudRoot, {
     storyHud.syncContext(storyEngine, physics.settings.activeModel, physics.settings.isEnglish, physics.settings.storyFrequency, physics.settings.flipHorizontal);
   },
   onPlayDuoChoreo: (duoId) => {
-    void ensureDuoModeForChoreo().then(() => {
-      storyEngine.recordExternalDuoChoreo(duoId);
-      petScene.playDuoChoreo(duoId, { interruptible: true });
-      storyHud.syncContext(storyEngine, physics.settings.activeModel, physics.settings.isEnglish, physics.settings.storyFrequency, physics.settings.flipHorizontal);
-    });
+    void ensureDuoModeForChoreo()
+      .then(() => {
+        storyEngine.recordExternalDuoChoreo(duoId);
+        petScene.playDuoChoreo(duoId, { interruptible: true });
+        storyHud.syncContext(storyEngine, physics.settings.activeModel, physics.settings.isEnglish, physics.settings.storyFrequency, physics.settings.flipHorizontal);
+      })
+      .catch((err) => console.error('ensureDuoModeForChoreo failed:', err));
   },
   onChangeFrequency: (freq) => {
     physics.settings.storyFrequency = freq;
@@ -194,6 +201,8 @@ let wasSleeping = false;
 function runAutoStoryCheck(modelChangedFrom?: CharacterModelId): void {
   const now = new Date();
   const dayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // Reset web-side daily key count when the local date changes (mirrors host-side rollover).
+  physics.setTodayDay(dayKey);
   const isSleepingNow = physics.sleepIntensity.value > 0.55;
   const wokeFromSleep = wasSleeping && !isSleepingNow && physics.time - physics.lastActivityTime < 2.0;
   wasSleeping = isSleepingNow;
@@ -236,6 +245,14 @@ function handleHostMessage(raw: unknown): void {
     case 'input:mouse':
       petScene.onMouseClick(msg.button, msg.down);
       break;
+        case 'input:batch':
+      for (const ev of msg.events) handleHostMessage(ev);
+      break;
+
+    case 'host:visibility':
+      petScene.setPaused(!msg.visible);
+      break;
+
     case 'input:cursor':
       petScene.onCursorSample(
         msg.screenX,
@@ -327,10 +344,12 @@ function handleHostMessage(raw: unknown): void {
         });
       } else if (msg.action === 'playDuoChoreo' && msg.duoId) {
         const duoId = msg.duoId;
-        void ensureDuoModeForChoreo().then(() => {
-          storyEngine.recordExternalDuoChoreo(duoId);
-          petScene.playDuoChoreo(duoId, { interruptible: true });
-        });
+        void ensureDuoModeForChoreo()
+          .then(() => {
+            storyEngine.recordExternalDuoChoreo(duoId);
+            petScene.playDuoChoreo(duoId, { interruptible: true });
+          })
+          .catch((err) => console.error('ensureDuoModeForChoreo failed:', err));
       }
       break;
     case 'host:demoBurst':
@@ -623,10 +642,12 @@ if (webview) {
   const duoDanceBtn = document.createElement('button');
   duoDanceBtn.textContent = '👥 双人舞';
   duoDanceBtn.onclick = () =>
-    void ensureDuoModeForChoreo().then(() => {
-      syncModelBtnLabel();
-      petScene.playDuoChoreo('duo_street_battle', { interruptible: true });
-    });
+    void ensureDuoModeForChoreo()
+      .then(() => {
+        syncModelBtnLabel();
+        petScene.playDuoChoreo('duo_street_battle', { interruptible: true });
+      })
+      .catch((err) => console.error('ensureDuoModeForChoreo failed:', err));
 
   bar.append(flipBtn, kb3dBtn, viewBtn, storyBtn, catalogBtn, shotBtn, duoDanceBtn);
   document.body.append(bar);

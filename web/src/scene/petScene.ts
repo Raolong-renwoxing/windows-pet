@@ -13,6 +13,7 @@ import {
 } from '../core/types.ts';
 import { DUO_PRESETS, getModelProfile } from '../core/modelProfiles.ts';
 import { PetPhysics, type ExpressionMode } from '../core/petPhysics.ts';
+import { resolveTier, type QualityMode, type QualityTier } from '../core/quality.ts';
 import type { KeyboardHud } from '../hud/keyboardHud.ts';
 import type { StoryHud } from '../hud/storyHud.ts';
 import { resolveKeyMeta } from '../core/keyMap.ts';
@@ -82,6 +83,22 @@ export class PetScene {
   private width = 360;
   private height = 440;
 
+  // Quality / performance
+  private qualityMode: QualityMode = 'auto';
+  private tier: QualityTier = 'high';
+  private envTexture: THREE.Texture | null = null;
+  private styleWantsShadow = false;
+  private baseHemiIntensity = 0.72;
+  private govAccumSec = 0;
+  private govFrames = 0;
+  private lastTierMs = 0;
+  private firstFrameMs = -1;
+
+  // Loop lifecycle
+  private started = false;
+  private paused = false;
+  private frameFn: ((ts: number) => void) | null = null;
+
   constructor(opts: {
     petCanvas: HTMLCanvasElement;
     fxCanvas: HTMLCanvasElement;
@@ -105,22 +122,27 @@ export class PetScene {
     this.onFrameTick = opts.onFrameTick;
     this.effects = new PetEffects(opts.fxCanvas);
 
+    // Quality tier decides AA (fixed at context creation) and other runtime knobs.
+    this.qualityMode = opts.physics.settings.quality;
+    this.tier = resolveTier(this.qualityMode);
+
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       alpha: true,
-      antialias: true,
+      antialias: this.tier !== 'low',
       premultipliedAlpha: true,
       powerPreference: 'default',
     });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = this.tier !== 'low';
+    this.renderer.shadowMap.type = this.tier === 'high' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
 
     this.scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.045).texture;
+    this.envTexture = pmrem.fromScene(new RoomEnvironment(), 0.045).texture;
+    this.scene.environment = this.envTexture;
     pmrem.dispose();
 
     // Soft studio lighting (tuned dynamically per character model in loadModel)
@@ -155,6 +177,7 @@ export class PetScene {
     this.camera.lookAt(0, 0.57, 0);
 
     this.handleResize();
+    this.applyQuality();
     window.addEventListener('resize', () => this.handleResize());
   }
 
@@ -225,21 +248,44 @@ export class PetScene {
   private clearActors(): void {
     for (const actor of this.actors) {
       this.scene.remove(actor.group);
+    }
+    this.disposeActorList(this.actors);
+    this.actors = [];
+  }
+
+  /** Dispose all GPU resources held by a batch of actors (also works for never-added actors). */
+  private disposeActorList(list: CharacterActor[]): void {
+    for (const actor of list) {
       actor.group.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         for (const m of mats) {
-          if (!m) continue;
-          const std = m as THREE.MeshStandardMaterial;
-          if (std.map && std.map !== this.shadowTex) std.map.dispose();
-          std.normalMap?.dispose();
-          std.roughnessMap?.dispose();
-          m.dispose();
+          if (m) this.disposeMaterial(m);
         }
       });
+      // Clears face textures, shader uniform textures, and rig state
+      actor.rig.dispose();
     }
-    this.actors = [];
+  }
+
+  private disposeMaterial(m: THREE.Material): void {
+    const std = m as THREE.MeshStandardMaterial;
+    if (std.map && std.map !== this.shadowTex) std.map.dispose();
+    std.normalMap?.dispose();
+    std.roughnessMap?.dispose();
+    std.emissiveMap?.dispose();
+    // Anime style uses ShaderMaterial — textures live in uniforms (e.g. uMap)
+    const sh = m as THREE.ShaderMaterial;
+    if (sh.uniforms) {
+      for (const u of Object.values(sh.uniforms)) {
+        const v = (u as { value?: unknown }).value;
+        if (v && typeof v === 'object' && (v as THREE.Texture).isTexture && v !== this.shadowTex) {
+          (v as THREE.Texture).dispose();
+        }
+      }
+    }
+    m.dispose();
   }
 
   async loadModel(modelId: CharacterModelId): Promise<void> {
@@ -267,16 +313,25 @@ export class PetScene {
       nextActors.push(this.createActor('solo', profile.id, 0, 0, this.physics));
     }
 
-    await Promise.all(
-      nextActors.map(async (actor) => {
-        const prof = getModelProfile(actor.modelId);
-        await actor.rig.load(prof);
-        await actor.clipPlayer.load().catch(() => undefined);
-        actor.keyboard3d.setPlacement(prof.keyboard);
-      })
-    );
+    try {
+      await Promise.all(
+        nextActors.map(async (actor) => {
+          const prof = getModelProfile(actor.modelId);
+          await actor.rig.load(prof);
+          await actor.clipPlayer.load().catch(() => undefined);
+          actor.keyboard3d.setPlacement(prof.keyboard);
+        })
+      );
+    } catch (err) {
+      this.disposeActorList(nextActors);
+      throw err;
+    }
 
-    if (token !== this.loadToken) return;
+    if (token !== this.loadToken) {
+      // Superseded by a newer load — release this fully-loaded batch.
+      this.disposeActorList(nextActors);
+      return;
+    }
 
     this.clearActors();
     this.actors = nextActors;
@@ -292,12 +347,12 @@ export class PetScene {
     if (renderStyle === 'pbr') {
       this.hemiLight.color.setHex(0xfff7f0);
       this.hemiLight.groundColor.setHex(0xc8c0cf);
-      this.hemiLight.intensity = 0.58;
+      this.baseHemiIntensity = 0.58;
 
       this.keyLight.color.setHex(0xfff5e8);
       this.keyLight.intensity = 1.38;
       this.keyLight.position.set(1.8, 2.5, 2.6);
-      this.keyLight.castShadow = true;
+      this.styleWantsShadow = true;
 
       this.fillLight.color.setHex(0xd6e6ff);
       this.fillLight.intensity = 0.56;
@@ -309,12 +364,12 @@ export class PetScene {
     } else {
       this.hemiLight.color.setHex(0xfff6ee);
       this.hemiLight.groundColor.setHex(0xd8d2e8);
-      this.hemiLight.intensity = 0.72;
+      this.baseHemiIntensity = 0.72;
 
       this.keyLight.color.setHex(0xfff4e6);
       this.keyLight.intensity = 1.55;
       this.keyLight.position.set(1.6, 2.8, 3.2);
-      this.keyLight.castShadow = false;
+      this.styleWantsShadow = false;
 
       this.fillLight.color.setHex(0xdbeafe);
       this.fillLight.intensity = 0.55;
@@ -334,6 +389,7 @@ export class PetScene {
     for (const actor of this.actors) {
       actor.rig.update(1 / 60, actor.physics, actor.keyboard3d, actor.clipPlayer, duo ? 0.45 : 1.0);
     }
+    this.applyQuality();
     this.emitHitMask();
   }
 
@@ -576,8 +632,13 @@ export class PetScene {
     this.emitHitMask();
     this.onReady?.();
 
-    const loop = (ts: number) => {
-      this.rafId = requestAnimationFrame(loop);
+    this.started = true;
+    this.frameFn = (ts: number) => {
+      if (this.paused) {
+        this.rafId = 0;
+        return;
+      }
+      this.rafId = requestAnimationFrame(this.frameFn!);
       const anyClipActive = this.actors.some((a) => a.clipPlayer.isActive());
       const maxFps = this.actors.reduce((acc, a) => Math.max(acc, a.physics.recommendedFps()), 15);
       const targetFps =
@@ -586,22 +647,39 @@ export class PetScene {
           : this.storyHud?.isBubbleVisible()
             ? Math.max(30, maxFps)
             : maxFps;
-      const minInterval = 1000 / targetFps;
+      const tierFpsCap = this.tier === 'low' ? 30 : 60;
+      const minInterval = 1000 / Math.min(targetFps, tierFpsCap);
       if (ts - this.lastRenderMs < minInterval - 1.5) return;
 
-      const dt = Math.min(0.05, Math.max(0.001, (ts - this.lastStepMs) / 1000));
+      const rawDt = (ts - this.lastStepMs) / 1000;
+      const dt = Math.min(0.05, Math.max(0.001, rawDt));
       this.lastStepMs = ts;
       this.lastRenderMs = ts;
+
+      // Auto quality governor: step tiers down on sustained low FPS.
+      // Only when the scene wants 60fps (never during sleep/idle throttling).
+      if (this.qualityMode === 'auto' && this.tier !== 'low' && targetFps >= 60) {
+        if (this.firstFrameMs < 0) this.firstFrameMs = ts;
+        if (ts - this.firstFrameMs > 5000) {
+          this.govAccumSec += rawDt;
+          this.govFrames += 1;
+          if (this.govAccumSec >= 2) {
+            const fps = this.govFrames / this.govAccumSec;
+            if (fps < 24 && ts - this.lastTierMs > 5000) {
+              this.tier = this.tier === 'high' ? 'medium' : 'low';
+              this.lastTierMs = ts;
+              this.applyQuality();
+            }
+            this.govAccumSec = 0;
+            this.govFrames = 0;
+          }
+        }
+      }
 
       const duo = this.actors.length > 1;
       let activeClipId: StoryClipId | null = null;
 
       for (const actor of this.actors) {
-        if (actor !== this.actors[0]) {
-          // Keep shared display/interaction flags synced onto secondary actor
-          Object.assign(actor.physics.settings, this.physics.settings);
-        }
-
         actor.clipPlayer.step(dt);
         actor.physics.isPlayingFullBodyClip = actor.clipPlayer.getBlendWeight() > 0.02;
         if (!activeClipId && actor.clipPlayer.getActiveClipId()) {
@@ -657,7 +735,23 @@ export class PetScene {
         this.maybeSyncStats();
       }
     };
-    this.rafId = requestAnimationFrame(loop);
+    this.rafId = requestAnimationFrame(this.frameFn);
+  }
+
+  setPaused(paused: boolean): void {
+    if (!this.started || this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      if (this.rafId) cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+      this.govAccumSec = 0;
+      this.govFrames = 0;
+    } else {
+      const now = performance.now();
+      this.lastStepMs = now;
+      this.lastRenderMs = now;
+      if (this.frameFn) this.rafId = requestAnimationFrame(this.frameFn);
+    }
   }
 
   setCameraView(view: 'front' | 'threeQuarter'): void {
@@ -679,10 +773,84 @@ export class PetScene {
 
   applySettings(): void {
     this.canvas.classList.toggle('flipped', this.physics.settings.flipHorizontal);
+    this.qualityMode = this.physics.settings.quality;
+    if (this.qualityMode !== 'auto') this.tier = this.qualityMode;
+    // Sync shared display/interaction flags onto secondary actors (replaces per-frame Object.assign)
+    for (const actor of this.actors) {
+      if (actor !== this.actors[0]) Object.assign(actor.physics.settings, this.physics.settings);
+    }
+    this.applyQuality();
     if (this.physics.settings.activeModel !== this.currentModelId) {
-      void this.loadModel(this.physics.settings.activeModel);
+      void this.loadModel(this.physics.settings.activeModel).catch((err) =>
+        console.error('loadModel failed:', err)
+      );
     }
     this.emitHitMask();
+  }
+
+  private pixelRatioCap(): number {
+    const dpr = window.devicePixelRatio || 1;
+    const cap = this.tier === 'high' ? 2 : this.tier === 'medium' ? 1.5 : 1;
+    return Math.min(dpr, cap);
+  }
+
+  /** Apply all runtime-adjustable quality knobs for the current tier. */
+  private applyQuality(): void {
+    const tier = this.tier;
+
+    // Resolution
+    const pr = this.pixelRatioCap();
+    if (this.renderer.getPixelRatio() !== pr) {
+      this.renderer.setPixelRatio(pr);
+      this.renderer.setSize(this.width, this.height, false);
+      this.effects.resize(this.width, this.height, pr);
+    }
+
+    // Shadows (enabled/type/castShadow changes can require material recompile)
+    const shadowOn = tier !== 'low';
+    const shadowType = tier === 'high' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    const shadowActive = shadowOn && this.styleWantsShadow;
+    const shadowChanged =
+      this.renderer.shadowMap.enabled !== shadowOn ||
+      this.renderer.shadowMap.type !== shadowType ||
+      this.keyLight.castShadow !== shadowActive;
+    this.renderer.shadowMap.enabled = shadowOn;
+    this.renderer.shadowMap.type = shadowType;
+    this.keyLight.castShadow = shadowActive;
+    const mapSize = tier === 'high' ? 1024 : 512;
+    if (this.keyLight.shadow.mapSize.x !== mapSize) {
+      this.keyLight.shadow.mapSize.set(mapSize, mapSize);
+      if (this.keyLight.shadow.map) {
+        this.keyLight.shadow.map.dispose();
+        this.keyLight.shadow.map = null;
+      }
+    }
+    if (shadowChanged) {
+      this.scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m) m.needsUpdate = true;
+        }
+      });
+    }
+
+    // Image-based lighting
+    this.scene.environment = tier === 'low' ? null : this.envTexture;
+
+    // Lights: drop fill/rim on low tier, compensate with hemi
+    const full = tier !== 'low';
+    this.fillLight.visible = full;
+    this.rimLight.visible = full;
+    this.hemiLight.intensity = this.baseHemiIntensity + (full ? 0 : 0.3);
+
+    // Anime outline meshes double the draw count — hide on low tier
+    const showOutline = tier !== 'low';
+    for (const actor of this.actors) {
+      actor.group.traverse((obj) => {
+        if (obj.name.endsWith('_Outline')) obj.visible = showOutline;
+      });
+    }
   }
 
   emitHitMask(): void {
@@ -716,7 +884,7 @@ export class PetScene {
   handleResize(): void {
     const w = window.innerWidth || 360;
     const h = window.innerHeight || 440;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this.pixelRatioCap();
     this.width = w;
     this.height = h;
     this.camera.aspect = w / h;
@@ -727,9 +895,12 @@ export class PetScene {
   }
 
   dispose(): void {
-    cancelAnimationFrame(this.rafId);
+    this.started = false;
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.rafId = 0;
     this.clearActors();
     this.shadowTex.dispose();
+    this.envTexture?.dispose();
     this.renderer.dispose();
   }
 }
