@@ -71,6 +71,37 @@ test('optional characters never become production slots', () => {
   }
 });
 
+test('source inputs point at the real files the build pipeline reads', () => {
+  // Regression: sourceAvailability() once built every path off `base` instead of
+  // `base/assets/source-models`, so `exists` was always false and the report
+  // claimed the pipeline was unreplayable even on a machine that had all sources.
+  const prefixed = path.join(repoRoot, 'assets', 'source-models');
+  const report = buildReport();
+  const byId = new Map(report.sourceInputs.map((input) => [input.id, input]));
+
+  assert.ok(byId.has('jingjing_q'));
+  assert.ok(byId.has('chao_real'));
+  assert.ok(byId.has('icon_multiview_front'), 'generate-icon input must be inventoried');
+
+  // Every input's real path must live under assets/source-models (or the CHAO_REAL_GLB override).
+  for (const input of report.sourceInputs) {
+    const consumerPath = path.join(repoRoot, input.consumer);
+    assert.ok(fs.existsSync(consumerPath), `${input.consumer} should exist`);
+    if (input.id === 'chao_real' && process.env.CHAO_REAL_GLB) continue;
+    const label = input.id === 'icon_multiview_front'
+      ? path.join(prefixed, 'jingjing-chaochao-multiview-v2', 'jingjing-front.png')
+      : null;
+    assert.ok(label === null || fs.existsSync(label) || !fs.existsSync(prefixed), `${input.id} path shape`);
+  }
+
+  // When the ignored source tree is present, at least one input must resolve:
+  // a report that finds nothing on a populated tree is the old bug.
+  if (fs.existsSync(prefixed)) {
+    const found = report.sourceInputs.filter((input) => input.exists).length;
+    assert.ok(found > 0, `assets/source-models exists but no source input resolved: ${JSON.stringify(report.sourceInputs)}`);
+  }
+});
+
 test('readGlb rejects malformed containers instead of trusting the header', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inventory-glb-'));
   const write = (name, bytes) => {

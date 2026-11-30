@@ -120,16 +120,17 @@ function inspectOptionalModel([id, relativePath], base = root) {
 }
 
 // Source paths mirror the prepare-*.mjs inputs of the build pipeline; keep them in sync.
+// CHAO_REAL_GLB overrides only the chao_real source, exactly like scripts/prepare-chao-real.mjs.
 function sourceAvailability(base = root) {
   const sourceRoot = path.join(base, 'assets', 'source-models');
   const sources = [
-    ['jingjing_q', path.join(base, '20261127224916_22c24036.glb'), 'scripts/prepare-asset.mjs'],
-    ['chaochao_q', path.join(base, 'chao-q.glb'), 'scripts/prepare-chao.mjs'],
-    ['tripo_jing_real_new', path.join(base, 'jing-real-new.glb'), 'scripts/prepare-tripo.mjs'],
-    ['chao_real', process.env.CHAO_REAL_GLB || path.join(base, 'chao-real.glb'), 'scripts/prepare-chao-real.mjs'],
-    ['animation_jing_real', path.join(base, 'jing-real.glb'), 'scripts/extract-animations.mjs'],
-    ['animation_chao_q', path.join(base, 'chao-q.glb'), 'scripts/extract-animations.mjs'],
-    ['icon_multiview_front', path.join(base, 'jingjing-chaochao-multiview-v2', 'jingjing-front.png'), 'scripts/generate-icon.mjs'],
+    ['jingjing_q', path.join(sourceRoot, '20261127224916_22c24036.glb'), 'scripts/prepare-asset.mjs'],
+    ['chaochao_q', path.join(sourceRoot, 'chao-q.glb'), 'scripts/prepare-chao.mjs'],
+    ['tripo_jing_real_new', path.join(sourceRoot, 'jing-real-new.glb'), 'scripts/prepare-tripo.mjs'],
+    ['chao_real', process.env.CHAO_REAL_GLB || path.join(sourceRoot, 'chao-real.glb'), 'scripts/prepare-chao-real.mjs'],
+    ['animation_jing_real', path.join(sourceRoot, 'jing-real.glb'), 'scripts/extract-animations.mjs'],
+    ['animation_chao_q', path.join(sourceRoot, 'chao-q.glb'), 'scripts/extract-animations.mjs'],
+    ['icon_multiview_front', path.join(sourceRoot, 'jingjing-chaochao-multiview-v2', 'jingjing-front.png'), 'scripts/generate-icon.mjs'],
   ];
   return sources.map(([id, file, consumer]) => ({
     id,
