@@ -186,7 +186,6 @@ namespace JingjingPet
                 _webView.Settings.IsStatusBarEnabled = false;
                 _webView.Settings.AreDevToolsEnabled = _debugMode;
                 _webView.Settings.IsSwipeNavigationEnabled = false;
-                _webView.Settings.IsBounceNavigationEnabled = false;
                 if (!_debugMode) _webView.Settings.AreBrowserAcceleratorKeysEnabled = false;
 
                 _webView.WebMessageReceived += OnWebMessageReceived;
@@ -707,6 +706,11 @@ namespace JingjingPet
             if (_compositionController != null)
             {
                 _compositionController.IsVisible = Visible;
+            }
+            if (Visible)
+            {
+                // Reset cursor baseline so the first tick after re-show doesn't see a huge stale delta
+                NativeMethods.GetCursorPos(out _lastCursorPos);
             }
             if (_webReady)
             {

@@ -86,6 +86,9 @@ export class PetScene {
   // Quality / performance
   private qualityMode: QualityMode = 'auto';
   private tier: QualityTier = 'high';
+  // GPU-sniffed tier for 'auto' mode — cached so switching back to auto restores it
+  // (the sniff itself only runs once at startup; the governor only steps down).
+  private autoTier: QualityTier = 'high';
   private envTexture: THREE.Texture | null = null;
   private styleWantsShadow = false;
   private baseHemiIntensity = 0.72;
@@ -124,7 +127,8 @@ export class PetScene {
 
     // Quality tier decides AA (fixed at context creation) and other runtime knobs.
     this.qualityMode = opts.physics.settings.quality;
-    this.tier = resolveTier(this.qualityMode);
+    this.autoTier = resolveTier(this.qualityMode);
+    this.tier = this.autoTier;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -661,7 +665,9 @@ export class PetScene {
       if (this.qualityMode === 'auto' && this.tier !== 'low' && targetFps >= 60) {
         if (this.firstFrameMs < 0) this.firstFrameMs = ts;
         if (ts - this.firstFrameMs > 5000) {
-          this.govAccumSec += rawDt;
+          // Clamp rawDt: a single large frame gap (occlusion throttling, GC, lock
+          // screen with the window still Visible) must not fake an fps collapse.
+          this.govAccumSec += Math.min(rawDt, 0.25);
           this.govFrames += 1;
           if (this.govAccumSec >= 2) {
             const fps = this.govFrames / this.govAccumSec;
@@ -746,6 +752,14 @@ export class PetScene {
       this.rafId = 0;
       this.govAccumSec = 0;
       this.govFrames = 0;
+      // Drop unconsumed one-shot events — the rAF loop is stopped, so nothing
+      // drains these queues while hidden (key badges/particles keep arriving).
+      for (const actor of this.actors) {
+        actor.physics.pendingKeyBadges.length = 0;
+        actor.physics.pendingParticles.length = 0;
+      }
+      this.physics.pendingKeyBadges.length = 0;
+      this.physics.pendingParticles.length = 0;
     } else {
       const now = performance.now();
       this.lastStepMs = now;
@@ -774,7 +788,7 @@ export class PetScene {
   applySettings(): void {
     this.canvas.classList.toggle('flipped', this.physics.settings.flipHorizontal);
     this.qualityMode = this.physics.settings.quality;
-    if (this.qualityMode !== 'auto') this.tier = this.qualityMode;
+    this.tier = this.qualityMode === 'auto' ? this.autoTier : this.qualityMode;
     // Sync shared display/interaction flags onto secondary actors (replaces per-frame Object.assign)
     for (const actor of this.actors) {
       if (actor !== this.actors[0]) Object.assign(actor.physics.settings, this.physics.settings);

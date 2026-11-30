@@ -245,7 +245,7 @@ function handleHostMessage(raw: unknown): void {
     case 'input:mouse':
       petScene.onMouseClick(msg.button, msg.down);
       break;
-        case 'input:batch':
+    case 'input:batch':
       for (const ev of msg.events) handleHostMessage(ev);
       break;
 
