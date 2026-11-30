@@ -593,3 +593,23 @@ body,
   flex-direction: column;
   gap: 5px;
 }
+
+/*
+ * Low quality tier (`no-blur` on <html>, toggled by PetScene.applyQuality):
+ * backdrop-filter blur is a heavy compositor op on weak GPUs — disable it and
+ * compensate with more opaque backgrounds to keep the HUD readable.
+ */
+.no-blur .mini-hud-dock {
+  backdrop-filter: none;
+  background: rgba(24, 21, 28, 0.92);
+}
+
+.no-blur .pet-speech-bubble {
+  backdrop-filter: none;
+  background: rgba(255, 253, 250, 0.98);
+}
+
+.no-blur .story-drawer {
+  backdrop-filter: none;
+  background: rgba(20, 18, 26, 0.97);
+}

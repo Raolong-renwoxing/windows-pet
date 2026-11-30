@@ -249,6 +249,16 @@ function handleHostMessage(raw: unknown): void {
       for (const ev of msg.events) handleHostMessage(ev);
       break;
 
+    case 'input:tick': {
+      // Single host→web message per tick: batched key/mouse events + optional cursor sample
+      for (const ev of msg.events) handleHostMessage(ev);
+      const c = msg.cursor;
+      if (c) {
+        petScene.onCursorSample(c.screenX, c.screenY, c.winX, c.winY, c.winW, c.winH, c.vx, c.vy);
+      }
+      break;
+    }
+
     case 'host:visibility':
       petScene.setPaused(!msg.visible);
       break;

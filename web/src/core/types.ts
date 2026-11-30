@@ -120,10 +120,22 @@ export type InputMouseMessage = {
   down: boolean;
 };
 
+export type InputCursorPayload = {
+  screenX: number;
+  screenY: number;
+  winX: number;
+  winY: number;
+  winW: number;
+  winH: number;
+  vx: number;
+  vy: number;
+};
+
 export type HostToWebMessage =
   | InputKeyMessage
   | InputMouseMessage
   | { type: 'input:batch'; events: Array<InputKeyMessage | InputMouseMessage> }
+  | { type: 'input:tick'; events: Array<InputKeyMessage | InputMouseMessage>; cursor: InputCursorPayload | null }
   | { type: 'host:visibility'; visible: boolean }
   | {
       type: 'input:cursor';

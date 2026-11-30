@@ -858,6 +858,9 @@ export class PetScene {
     this.rimLight.visible = full;
     this.hemiLight.intensity = this.baseHemiIntensity + (full ? 0 : 0.3);
 
+    // HUD compositor cost: disable backdrop-filter blur on low tier (CSS side)
+    document.documentElement.classList.toggle('no-blur', tier === 'low');
+
     // Anime outline meshes double the draw count — hide on low tier
     const showOutline = tier !== 'low';
     for (const actor of this.actors) {

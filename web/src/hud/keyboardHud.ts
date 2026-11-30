@@ -24,6 +24,7 @@ export class KeyboardHud {
   private marqueeComet: HTMLDivElement;
 
   private badges: FloatingBadge[] = [];
+  private freeEls: HTMLDivElement[] = [];
   private laneCycle = 0;
   private lastStatsHtml = '';
   private marqueeStyleAccum = 0;
@@ -67,11 +68,12 @@ export class KeyboardHud {
 
   spawnBadge(ev: KeyBadgeEvent): void {
     if (this.badges.length >= 14) {
-      const oldest = this.badges.shift();
-      oldest?.el.remove();
+      const oldest = this.badges.shift()!;
+      // Pool the element instead of removing it (avoids createElement/remove GC churn)
+      oldest.el.style.opacity = '0';
+      this.freeEls.push(oldest.el);
     }
-    const el = document.createElement('div');
-    el.className = 'key-badge';
+    const el = this.freeEls.pop() ?? this.createBadgeEl();
     el.textContent = ev.label;
 
     const w = this.root.clientWidth || 360;
@@ -91,10 +93,7 @@ export class KeyboardHud {
 
     const baseY = h * 0.54 + (Math.random() - 0.5) * 16;
     // Position via transform only (left/top stay fixed → compositor-friendly)
-    el.style.left = '0';
-    el.style.top = '0';
     el.style.transform = `translate3d(${baseX.toFixed(1)}px, ${baseY.toFixed(1)}px, 0) translate(-50%, -50%)`;
-    this.root.append(el);
 
     this.badges.push({
       el,
@@ -105,6 +104,15 @@ export class KeyboardHud {
       age: 0,
       lifetime: 1.05,
     });
+  }
+
+  private createBadgeEl(): HTMLDivElement {
+    const el = document.createElement('div');
+    el.className = 'key-badge';
+    el.style.left = '0';
+    el.style.top = '0';
+    this.root.append(el);
+    return el;
   }
 
   update(dt: number, physics: PetPhysics, activeZones: Set<HandZone>): void {
@@ -123,7 +131,9 @@ export class KeyboardHud {
       const b = this.badges[i];
       b.age += dt;
       if (b.age >= b.lifetime) {
-        b.el.remove();
+        // Return the element to the pool (stays in DOM at opacity 0)
+        b.el.style.opacity = '0';
+        this.freeEls.push(b.el);
         this.badges.splice(i, 1);
         continue;
       }

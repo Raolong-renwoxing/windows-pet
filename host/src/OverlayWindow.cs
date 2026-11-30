@@ -80,6 +80,7 @@ namespace JingjingPet
         // Pre-allocated input drain lists
         private readonly List<InputEngine.QueuedKeyEvent> _drainKeys = new List<InputEngine.QueuedKeyEvent>();
         private readonly List<InputEngine.QueuedMouseEvent> _drainMouse = new List<InputEngine.QueuedMouseEvent>();
+        private static readonly List<object> EmptyEvents = new List<object>();
 
         public OverlayWindow(bool debugMode)
         {
@@ -172,7 +173,14 @@ namespace JingjingPet
                     "WebView2");
                 Directory.CreateDirectory(userDataDir);
 
-                _webEnv = await CoreWebView2Environment.CreateAsync(null, userDataDir, null);
+                // Trim background services a desktop pet never needs (idle CPU/network/memory)
+                CoreWebView2EnvironmentOptions envOptions = new CoreWebView2EnvironmentOptions();
+                envOptions.Language = "zh-CN";
+                envOptions.EnableTrackingPrevention = false;
+                envOptions.AdditionalBrowserArguments =
+                    "--disable-component-update --disable-background-networking --disable-sync " +
+                    "--disable-features=TranslateUI";
+                _webEnv = await CoreWebView2Environment.CreateAsync(null, userDataDir, envOptions);
                 _compositionController = await _webEnv.CreateCoreWebView2CompositionControllerAsync(Handle);
                 _compositionController.DefaultBackgroundColor = Color.Transparent;
                 _compositionController.RootVisualTarget = _dcompRootVisual;
@@ -186,6 +194,7 @@ namespace JingjingPet
                 _webView.Settings.IsStatusBarEnabled = false;
                 _webView.Settings.AreDevToolsEnabled = _debugMode;
                 _webView.Settings.IsSwipeNavigationEnabled = false;
+                _webView.Settings.IsReputationCheckingRequired = false;
                 if (!_debugMode) _webView.Settings.AreBrowserAcceleratorKeysEnabled = false;
 
                 _webView.WebMessageReceived += OnWebMessageReceived;
@@ -415,12 +424,8 @@ namespace JingjingPet
                 }
             }
 
-            if (batch != null)
-            {
-                PostJson(new { type = "input:batch", events = batch });
-            }
-
             // 2. Cursor velocity, head hover petting, and pixel-level click-through
+            object cursorPayload = null;
             NativeMethods.POINT cur;
             if (Visible && NativeMethods.GetCursorPos(out cur))
             {
@@ -434,12 +439,11 @@ namespace JingjingPet
                 double vy = effDy / dt;
 
                 bool moved = (dx != 0 || dy != 0 || rawDx != 0 || rawDy != 0);
-                if (_webReady && (moved || (now - _lastCursorSendUtc).TotalMilliseconds > 80))
+                if (moved || (now - _lastCursorSendUtc).TotalMilliseconds > 80)
                 {
                     _lastCursorSendUtc = now;
-                    PostJson(new
+                    cursorPayload = new
                     {
-                        type = "input:cursor",
                         screenX = cur.X,
                         screenY = cur.Y,
                         winX = Left,
@@ -448,7 +452,7 @@ namespace JingjingPet
                         winH = Height,
                         vx = vx,
                         vy = vy
-                    });
+                    };
                 }
 
                 // Dynamic click-through & petting hover
@@ -490,6 +494,17 @@ namespace JingjingPet
                         inside = inHead
                     });
                 }
+            }
+
+            // Single host→web message per tick (batched input + optional cursor sample)
+            if (_webReady && (batch != null || cursorPayload != null))
+            {
+                PostJson(new
+                {
+                    type = "input:tick",
+                    events = batch != null ? batch : EmptyEvents,
+                    cursor = cursorPayload
+                });
             }
         }
 
@@ -707,6 +722,9 @@ namespace JingjingPet
             {
                 _compositionController.IsVisible = Visible;
             }
+            // Slow the host tick while hidden — only key counting and debounced
+            // saves need to run (the web rAF loop is paused via host:visibility)
+            _tickTimer.Interval = Visible ? 16 : 200;
             if (Visible)
             {
                 // Reset cursor baseline so the first tick after re-show doesn't see a huge stale delta
