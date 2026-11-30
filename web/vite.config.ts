@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const allowedHosts = (process.env.VITE_ALLOWED_HOSTS ?? '')
+  .split(',')
+  .map((host) => host.trim())
+  .filter(Boolean);
+
 export default defineConfig({
   root: __dirname,
   base: './',
@@ -12,7 +17,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
-    allowedHosts: true,
+    allowedHosts: allowedHosts.length > 0 ? allowedHosts : ['localhost'],
   },
   build: {
     outDir: path.resolve(__dirname, 'dist'),

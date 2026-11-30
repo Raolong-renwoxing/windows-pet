@@ -178,8 +178,7 @@ namespace JingjingPet
                 envOptions.Language = "zh-CN";
                 envOptions.EnableTrackingPrevention = false;
                 envOptions.AdditionalBrowserArguments =
-                    "--disable-component-update --disable-background-networking --disable-sync " +
-                    "--disable-features=TranslateUI";
+                    "--disable-background-networking --disable-sync --disable-features=TranslateUI";
                 _webEnv = await CoreWebView2Environment.CreateAsync(null, userDataDir, envOptions);
                 _compositionController = await _webEnv.CreateCoreWebView2CompositionControllerAsync(Handle);
                 _compositionController.DefaultBackgroundColor = Color.Transparent;

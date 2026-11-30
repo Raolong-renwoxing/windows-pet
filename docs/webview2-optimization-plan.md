@@ -72,7 +72,7 @@ WinForms OverlayWindow（WS_EX_NOREDIRECTIONBITMAP + TOOLWINDOW + TOPMOST，动�
 
 | 项 | 方案 | 预期收益 | 工作量 | 风险 |
 |----|------|----------|--------|------|
-| D1 | **Environment 参数收紧**：`CoreWebView2EnvironmentOptions.AdditionalBrowserArguments = "--disable-component-update --disable-background-networking --disable-sync --disable-features=Translate,OptimizationGuide,smsu"` + `Language = "zh-CN"` | 后台 CPU/网络归零、内存小幅下降 | 小 | 参数随 Runtime 版本演化，需在冒烟测试覆盖 |
+| D1 | **Environment 参数收紧**：`CoreWebView2EnvironmentOptions.AdditionalBrowserArguments = "--disable-background-networking --disable-sync --disable-features=TranslateUI"` + `Language = "zh-CN"` | 后台 CPU/网络下降、内存小幅下降 | 小 | 参数随 Runtime 版本演化，需在冒烟测试覆盖；`--disable-component-update` 会导致当前 Runtime 透明渲染失效，已移除 |
 | D2 | `IsReputationCheckingRequired = false`（关 SmartScreen，桌面宠物无导航场景）+ `AreBrowserAcceleratorKeysEnabled=false`（已有） | 少一个后台组件 | 极小 | 无 |
 | D3 | **UDF 治理**：启动时清理 `WebView2/GPUCache`、`Code Cache`、`Service Worker/CacheStorage`（保留 Local Storage 里的状态，若改用宿主注册表持久化则可全清）；限 UDF 总配额 | 磁盘可控、冷启动稳定 | 小 | 清理前确认 web 侧无 IndexedDB/LocalStorage 依赖（story 状态已存注册表 ✓） |
 | D4 | **进程崩溃恢复**：订阅 `CoreWebView2.ProcessFailed`：`BrowserProcessExited` → 重启窗体；`RenderProcessUnresponsive/-Terminated` → `Reload()` + 重新 `pet:ready` 握手（现有 `_webReady` 状态机复用） | GPU TDR / 渲染崩溃后自愈 | 中 | 恢复路径要重放 settings/visibility，注意 `_webReady` 复位 |
