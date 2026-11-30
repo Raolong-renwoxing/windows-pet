@@ -9,8 +9,10 @@ export default defineConfig({
   base: './',
   publicDir: path.resolve(__dirname, 'public'),
   server: {
+    host: true,
     port: 5173,
     strictPort: true,
+    allowedHosts: true,
   },
   build: {
     outDir: path.resolve(__dirname, 'dist'),
