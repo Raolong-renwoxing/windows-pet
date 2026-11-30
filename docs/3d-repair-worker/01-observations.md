@@ -28,6 +28,8 @@
 - 拖拽会让 IK 退出（`jingjingRig.ts` 的 `wantKb` 已把 `physics.isDragging` 计入），但 `miniKeyboard3d.update()` 的可见条件只看 `settings.showKeyboard3d` 与 `isPlayingFullBodyClip`；因此拖拽时键盘仍显示而手已脱离接触，是否同时隐藏键盘需要先确认产品意图。
 - 两个写实模型具有 `NeckTwist01 → NeckTwist02 → Head`；程序性日常姿态映射第一段和 Head，完整动作另走 clip 路径。不能仅据此认定静态造型错误。
 - `scripts/verify-asset.mjs` 检查尺寸、权重和、骨骼/材质等，不验证视觉正确性；读 GLB 时有未注册的可选材质扩展警告，需要单独评估，不能当成模型渲染失败。
+- `face_normal.jpg` 的眼部造型本身是**睁眼**：上睫毛黑弧 + 完整虹膜（含高光）+ 上下眼白弧，没有预先画好的闭眼线。闭眼完全由 `generate-expressions.mjs` 的 SVG 笔画叠加产生，"双眼闭合成一条线"的观感来自 `buildBlinkEyesSvg` 的粗弧，而不是贴图里的隐藏眼睑。任何"把虹膜压暗当眼睑"的做法都会和这条 SVG 线冲突（本轮实测：虹膜未被完全盖住、只压暗了边缘，叠加横线后观感更差），因此**贴图侧不要试图模拟闭眼**。
+- 实测否决的假设（供后续 worker 不要再走）：把 `buildSkinCoverSvg` 的椭圆皮肤蒙版换成"眼睑压暗"会让 blink/happy 明显变差；把 `smoothSkinOnly` 换成半径 24 的限幅高通会把面颊中调区整体压暗（`cheekL` 219 → 138），因为新闸门放进了大量非皮肤像素参与均值。**这两条都已回退，工作区贴图与脚本保持 HEAD 原状。**
 
 ## 三、明确非结论
 
