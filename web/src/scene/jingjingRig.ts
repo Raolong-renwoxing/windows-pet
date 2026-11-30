@@ -117,6 +117,11 @@ export class JingjingRig {
   private rightHandTarget = new THREE.Vector3(-0.11, 0.56, 0.24);
   private leftGoalTmp = new THREE.Vector3();
   private rightGoalTmp = new THREE.Vector3();
+  private tmpFloorVec = new THREE.Vector3();
+  // Floor-contact toe bones (Tripo-family rigs only) + their rest world Y —
+  // used by the clip ground clamp so skinned feet never sink through the floor.
+  private floorBones: THREE.Object3D[] = [];
+  private restFloorY = -1;
   private leftPole = new THREE.Vector3(0.55, -0.65, -0.52);
   private rightPole = new THREE.Vector3(-0.55, -0.65, -0.52);
 
@@ -173,7 +178,6 @@ export class JingjingRig {
   dispose(): void {
     this.clearCurrentModel();
   }
-
   async load(profile: ModelProfile): Promise<void> {
     this.clearCurrentModel();
     this.profile = profile;
@@ -227,6 +231,21 @@ export class JingjingRig {
     }
 
     this.snapshotRestPoses();
+
+    // Cache floor-contact bones + rest clearance for the clip ground clamp
+    this.floorBones = (['L_ToeBase', 'R_ToeBase'] as string[])
+      .map((n) => this.allNodeRest.get(n)?.obj)
+      .filter((b): b is THREE.Object3D => !!b);
+    if (this.floorBones.length === 2) {
+      this.rootGroup.updateMatrixWorld(true);
+      let minY = Infinity;
+      for (const b of this.floorBones) {
+        b.getWorldPosition(this.tmpFloorVec);
+        minY = Math.min(minY, this.tmpFloorVec.y);
+      }
+      this.restFloorY = minY;
+    }
+
     if (profile.renderStyle === 'anime') {
       await this.preloadFaceExpressions();
     }
@@ -616,6 +635,22 @@ export class JingjingRig {
           if (d.x > -0.05) d.z = Math.max(d.z, 0.35);
           d.z = Math.max(d.z, -0.05);
         });
+      }
+    }
+
+    // 9.5 Ground clamp: clips can drive the hips low enough that skinned feet
+    // sink through the floor (audit: 33/48 clips, worst ~2.4cm on tripo
+    // crossover_dribble). Lift the root so the lowest toe bone keeps a 4mm
+    // rest clearance. Bone-based (cheap); chibi rigs without toe bones skip.
+    if (clipWeight > 0.001 && this.restFloorY >= 0 && this.floorBones.length > 0) {
+      let minY = Infinity;
+      for (const b of this.floorBones) {
+        b.getWorldPosition(this.tmpFloorVec);
+        if (this.tmpFloorVec.y < minY) minY = this.tmpFloorVec.y;
+      }
+      const lift = this.restFloorY + 0.004 - minY;
+      if (lift > 0) {
+        this.rootGroup.position.y += Math.min(lift, 0.06) * clipWeight;
       }
     }
 
