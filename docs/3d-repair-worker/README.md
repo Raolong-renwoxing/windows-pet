@@ -18,6 +18,7 @@
 - 从仓库根目录运行 `node docs/3d-repair-worker/inventory.mjs` 和 `node --test docs/3d-repair-worker/inventory.test.mjs`，记录输出与执行环境。
 - 先取得实际视觉基线：四个单人及两种双人模式的正面、3/4、打字与关闭键盘站立；如有 Blender MCP，也先做只读检查与近景，禁止猜骨骼方向。不能执行就记录阻塞，**不要声称通过**。
 - 原始源资产严格只读。没有源文件时可检查 `web/public/models/`，不要假装拥有可重建模型的源文件。必要时请求源文件/具备 Blender 和 Windows 的环境；可做的独立代码修复与被阻塞的资产工作分开报告。
+- 当前生产角色是 `jingjing`（Q 静静）、`chaochao`（Q 超超）、`tripo`（写实静静）、`chao_real`（写实超超）四个槽位。`web/public/models/girl_casual.glb` 是本地新增的可选角色，尚未进入生产槽位；任何涉及它的工单、`modelProfiles` 标定和验证都必须单独确认，不能因为文件存在就算作已接入。
 
 ## 参考画面与隐私
 
@@ -37,10 +38,17 @@ node docs/3d-repair-worker/inventory.mjs
 node --test docs/3d-repair-worker/inventory.test.mjs
 ```
 
+`inventory.mjs` 是只读清单，`inventory.test.mjs` 覆盖三类行为：生产角色槽位固定为 `jingjing / chaochao / tripo / chao_real`；可选角色（当前是 `girl_casual`）只报告存在性与自身错误，绝不作为生产槽位断言；`readGlb` 对畸形容器（错误 total、未对齐 JSON chunk、越界 BIN chunk、非 GLB 魔数）抛错而不是信任文件头。
+
 若要保留报告，自己选择忽略目录，例如 `New-Item -ItemType Directory -Force browser_evidence` 后：
 
 ```powershell
-node docs/3d-repair-worker/inventory.mjs > browser_evidence/inventory.json
+node docs/3d-repair-worker/inventory.mjs > browser_evidence/inventory.txt
+if ($LASTEXITCODE -ne 0) { throw 'inventory failed' }
 ```
 
-清单仅检查 GLB 容器元数据、统计和源文件是否存在；**不**检查权重正确性、截图、动作穿模、贴图真实性或 native 行为。完整权重/尺寸检测仍须运行 `pnpm run test`。不要根据清单通过宣称模型已验收。
+PowerShell 5.1 的 `>` 写 UTF-16，直接当 JSON 解析会失败；需要重定向时用 `.txt` 后缀或 `Out-File -Encoding utf8`，或直接用 Node 读取 `execFileSync` 的 stdout。
+
+`sourceStatus.rebuildable=false`（`sourceStatus.missing` 非空）表示本机没有全部原始素材，**整条资产管线无法从此环境重放**；这只说明重建受限，不改变 `web/public/models/` 中已提交 GLB 作为运行时权威的事实。仓库虽无源文件，`build:*` 仍会覆盖正式资产，见实施手册 E 节。
+
+清单仅检查 GLB 容器元数据、动画分段与源文件是否存在；**不**检查权重正确性、截图、动作穿模、贴图真实性或 native 行为。完整权重/尺寸检测仍须运行 `pnpm run test`。不要根据清单通过宣称模型已验收。

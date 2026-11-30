@@ -8,7 +8,7 @@
 |---|---|---|---|
 | W0 基线和环境 | P0，所有任务之前 | 文档及忽略的证据目录 | 资产清单、环境、两类截图基线、具体问题和阻塞 |
 | W1 Q 静静面部 | P0，W0 | `scripts/blender_refine.py`、`scripts/generate-expressions.mjs`、相关 Q 静静正式资产/贴图；共享 shader 修改需协调 | 下巴/闭眼/颈口成因实验与针对性修复、多角度证据 |
-| W2 键盘与 IK | P0，W0 | `miniKeyboard3d.ts`、`ikSolver.ts`、`jingjingRig.ts`、`modelProfiles.ts` 及对应测试 | 矩阵时序、可达性、打字姿态；四模型与双人证据 |
+| W2 键盘与 IK | P0，W0 | `miniKeyboard3d.ts`、`ikSolver.ts`、`jingjingRig.ts`、`modelProfiles.ts` 及对应测试 | 当帧矩阵顺序的回归测试、可达性、打字姿态；四模型与双人证据 |
 | W3 写实头颈 | P1，W0；涉及 `jingjingRig.ts` 与 W2 串行 | `blender_refine_tripo.py`、`blender_refine_chao_real.py`、两个写实 GLB 及颈部映射 | 两角色分开定位、修复、运动回归 |
 | W4 毛发/肩袖/双人动作 | P1，W0 和相关模型修复后 | 对应 Blender 管线、`clipPlayer.ts`/rig 或场景；修改共享文件要排队 | 穿插/变形复现、校正与动作证据 |
 | W5 表情能力 | P2，W1/W3 后；新增 morph 前与用户确认 | 对应 GLB/管线、`jingjingRig.ts`、表情贴图与测试 | 已确认范围的眨眼/表情实现及兼容性 |
@@ -28,3 +28,4 @@
 - `animeShader.ts` 是两个 Q 版共享材质，W1 修改前先保留 Q 超超基线并做双角色回归。
 - `modelProfiles.ts` 每个模型分别标定，避免把一人的参数直接复制到另一人；双人局部坐标/角色朝向要测。
 - 资产修复后不要只保存 Blender 场景：记录可复现脚本、源输入、导出参数和目标 `web/public/` 文件；严禁改原始源文件。
+- 可选角色 `girl_casual` 不在 W1–W5 责任区内。需要动它时单开工单，并先把它接入 `CharacterModelId` 与 `modelProfiles.ts`，不要顺手改生产槽位的共享标定。

@@ -20,11 +20,11 @@
 
 ## C. 打字、键盘、IK（W2）
 
-1. 阅读 `miniKeyboard3d.ts`、`jingjingRig.ts`、`ikSolver.ts`、`modelProfiles.ts` 和 `petScene.ts` 的调用顺序；在测试中构造键盘及旋转/平移祖先，更新键帽后**当帧**查询坐标，比较从真实 world matrix 推导的期望值。覆盖按键下压、缩放、双人偏移和旋转；检查初始化第一帧与持续帧。
-2. 修矩阵时确保祖先、键盘、键帽世界矩阵都是当前值，不要只更新某个子节点而遗留过期祖先；也不要依赖上一帧 renderer 更新。构造纯 Three.js 测试可避免依赖 WebGL。证明回归测试修改前失败、修改后通过。
+1. 阅读 `miniKeyboard3d.ts`、`jingjingRig.ts`、`ikSolver.ts`、`modelProfiles.ts` 和 `petScene.ts` 的调用顺序。**现状**：`MiniKeyboard3D.update()` 末尾已 `this.group.updateMatrixWorld(true)`，`petScene` 也是先 `keyboard3d.update(dt)` 再 `rig.update(...)`，所以当帧坐标当前有效。先用一个纯 Three.js 回归测试把这个顺序锁住（构造旋转/平移/缩放的祖先 + 键帽下压，断言 `getKeySurfaceWorldPos` 返回真实 world matrix 推导值），而不是先去"修"一个已经不存在的刷新缺失。
+2. 一旦要动刷新时机：确保祖先、键盘、键帽世界矩阵都是当前值，不要只更新某个子节点而遗留过期祖先，也不要依赖上一帧 renderer 更新。构造纯 Three.js 测试可避免依赖 WebGL。证明回归测试在错误顺序下失败、在正确顺序下通过。
 3. 区分 IK 的数学目标、手腕、手指骨及最终可见表面。当前辅助放大计算长度不等于骨骼真实伸长；评估远键并记录无法到达的情况。先研究真实手掌和拇指的局部轴，再调整极向量及腕姿态；不要声称绝对零穿模。
 4. 分别为 `jingjing`、`chaochao`、`tripo`、`chao_real` 调键盘和 IK，覆盖正面及两侧。双人模式角色本身存在 yaw，测世界/局部 pole 的转换与空格偏移方向。
-5. 检查手追踪过渡、键帽动画下压、松键回位、键盘隐藏、拖拽与 clip 混合；需要修改拖拽可见性先确认设计意图。
+5. 检查手追踪过渡、键帽动画下压、松键回位、键盘隐藏、拖拽与 clip 混合。拖拽时 IK 已退出（`wantKb` 含 `isDragging`）但键盘仍可见（可见条件只看 `showKeyboard3d` 与 `isPlayingFullBodyClip`），这处不一致需要用户先定产品意图再改。
 6. 真正逐指动画需要新骨架/权重/控制链，列为独立变更并征得同意，基础 IK 修复不假装五指存在。
 
 ## D. 写实头颈（W3）

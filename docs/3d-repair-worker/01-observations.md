@@ -19,12 +19,13 @@
 
 ## 二、静态资产/代码审查时确认的事实（需随代码变更重新核验）
 
-- GLB 初始统计：Q 静静 59,997 tris / 23 joints；Q 超超 60,000 / 43；写实静静 52,452 / 43；写实超超 43,390 / 43。四者当时均无 morph target。以 `inventory.mjs` 实际输出为准。
+- GLB 初始统计（`inventory.mjs` 实测）：Q 静静 59,997 tris / 62,806 verts / 23 joints / 2 材质；Q 超超 60,000 / 47,250 / 43 / 2；写实静静 52,452 / 52,951 / 43 / 5；写实超超 43,390 / 40,211 / 43 / 5。四者均无 morph target、无内嵌动画（动画在 `web/public/animations/`，16 clip / 41 骨 / 每帧 167 shorts）。以 `inventory.mjs` 实际输出为准，本行数字是基线对照。
+- 生产角色只有上述四个槽位；`web/public/models/girl_casual.glb` 是本地新增的可选角色（`inventory.optionalModels`），未进入生产槽位，相关工单需单独确认。
 - Q 版脸部切换四张表情贴图；写实配置没有对应贴图，现有 GLB 也没有表情 morph。`jingjingRig.ts` 的眨眼计时位于 Q 版 face-material 路径内。
 - 静静 Q 版每手一个 `Fingers`；其余模型是 `HandTip` 控制，且其三个模型的 `fingerPitch` / `tapFingerPitch` 均为 0；不能等同于独立五指动画。
 - `ikSolver.ts` 的 reach assist 放大用于求解的长度变量，未实际缩放骨骼；最终只旋转骨骼。求解后 `jingjingRig.ts` 还会转动手腕/手指，不能以 IK 的目标点代替真实最终接触点。
-- `miniKeyboard3d.ts` 的键帽位置读取 `matrixWorld`；每帧键盘更新后、IK 读取前未显式更新键盘分支世界矩阵。应通过可复现测试确认并修复，注意其祖先矩阵也要更新。
-- 拖拽会让 IK 退出，而键盘可见条件不包含拖拽；是否隐藏键盘需要先确认产品意图。
+- `miniKeyboard3d.ts` 的键帽位置读取 `matrixWorld`；但 `update()` 在写完全部键帽 `position.y` 后已调用 `this.group.updateMatrixWorld(true)`（当前实现见 `miniKeyboard3d.ts` 的 `update` 末尾），且 `petScene` 中 `keyboard3d.update(dt)` 在 `rig.update(...)` 之前执行，因此当帧顺序**当前是成立的**。仍需回归测试守住这个顺序：任何把矩阵刷新移走、或让祖先（`tiltGroup`/`group` 的平移、旋转、缩放）晚于键帽写入改动矩阵的变更都会让 IK 读到陈旧坐标。
+- 拖拽会让 IK 退出（`jingjingRig.ts` 的 `wantKb` 已把 `physics.isDragging` 计入），但 `miniKeyboard3d.update()` 的可见条件只看 `settings.showKeyboard3d` 与 `isPlayingFullBodyClip`；因此拖拽时键盘仍显示而手已脱离接触，是否同时隐藏键盘需要先确认产品意图。
 - 两个写实模型具有 `NeckTwist01 → NeckTwist02 → Head`；程序性日常姿态映射第一段和 Head，完整动作另走 clip 路径。不能仅据此认定静态造型错误。
 - `scripts/verify-asset.mjs` 检查尺寸、权重和、骨骼/材质等，不验证视觉正确性；读 GLB 时有未注册的可选材质扩展警告，需要单独评估，不能当成模型渲染失败。
 
